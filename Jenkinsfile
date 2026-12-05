@@ -12,13 +12,42 @@ pipeline {
                 checkout scm
             }
         }
-        stage('Build Images') {
+        stage('Build') {
+            steps {
+                dir('backend/backend') {
+                    sh 'chmod +x mvnw'
+                    sh './mvnw clean package -DskipTests'
+                }
+            }
+        }
+        stage('Tests') {
+            steps {
+                dir('backend/backend') {
+                    sh './mvnw test'
+                }
+            }
+            post {
+                always {
+                    junit allowEmptyResults: true, testResults: 'backend/backend/target/surefire-reports/*.xml'
+                }
+            }
+        }
+        stage('SonarQube Analysis') {
+            steps {
+                dir('backend/backend') {
+                    withSonarQubeEnv('SonarQube') {
+                        sh './mvnw sonar:sonar -Dsonar.projectKey=gestion-projets-backend -Dsonar.projectName=gestion-projets-backend -Dsonar.host.url=$SONAR_HOST_URL -Dsonar.token=$SONAR_AUTH_TOKEN'
+                    }
+                }
+            }
+        }
+        stage('Docker Build') {
             steps {
                 sh "docker build -t ${BACKEND_IMAGE}:${TAG} -t ${BACKEND_IMAGE}:latest ./backend/backend"
                 sh "docker build -t ${FRONTEND_IMAGE}:${TAG} -t ${FRONTEND_IMAGE}:latest ./frontend"
             }
         }
-        stage('Push to Docker Hub') {
+        stage('Docker Push') {
             steps {
                 withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
                         usernameVariable: 'USER', passwordVariable: 'PASS')]) {
